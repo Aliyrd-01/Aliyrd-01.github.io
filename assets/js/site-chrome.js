@@ -124,7 +124,7 @@
     return "ru";
   }
 
-  /* Page name without language suffix: "ai-rag-ua.html" -> "ai-rag" */
+  /* Page name from the clean URL: /en/portfolio/ -> "portfolio", /en/ -> "index" */
   function currentBase() {
     var path = "";
     try {
@@ -132,19 +132,20 @@
     } catch (e) {
       path = window.location.pathname || "";
     }
-    var file = path.substring(path.lastIndexOf("/") + 1);
-    if (!file || file.charAt(0) === "#") return "index";
-    var base = file.replace(/\.html?$/i, "").replace(/-(en|ua)$/i, "");
+    var parts = path.split("/").filter(function (part) {
+      return part && part !== "index.html";
+    });
+    if (parts.length < 2) return "index";
+    var base = parts[1].replace(/\.html?$/i, "").replace(/-(en|ua)$/i, "");
     return base || "index";
   }
 
-  /* Language code -> file suffix (Ukrainian pages use "-ua", not "-uk") */
-  var SUFFIX = { ru: "", en: "-en", uk: "-ua" };
-  /* Language code -> ?lang= value */
-  var PARAM = { ru: "ru", en: "en", uk: "ua" };
+  /* Language code -> URL folder (Ukrainian page URL uses /ua/) */
+  var FOLDER = { ru: "/ru/", en: "/en/", uk: "/ua/" };
 
   function hrefFor(base, code) {
-    return base + (SUFFIX[code] || "") + ".html?lang=" + (PARAM[code] || "ru");
+    var folder = FOLDER[code] || FOLDER.ru;
+    return base === "index" ? folder : folder + base + "/";
   }
 
   function sectionOf(base) {
@@ -179,7 +180,7 @@
       '<div class="site-nav__container">' +
         '<a href="' + esc(hrefFor("index", lang)) + '" class="site-nav__brand">' +
           '<div class="site-nav__badge">' +
-            '<img src="assets/images/logo-mark.png" alt="' + esc(cfg.name) + '" width="167" height="128">' +
+            '<img src="/assets/images/logo-mark.png" alt="' + esc(cfg.name) + '" width="167" height="128">' +
           "</div>" +
           "<div>" +
             '<div class="site-nav__name">' + esc(cfg.name) + "</div>" +

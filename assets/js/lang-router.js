@@ -1,22 +1,40 @@
 /* ==========================================================================
    URL language router
    --------------------------------------------------------------------------
-   Language lives in the URL: ?lang=ru | en | ua
-   (also accepted: uk as an alias for ua, and localized file names -en / -ua).
+   Language lives in the URL path:
+     /ru/...  /en/...  /ua/...
+   Pages are clean folders: /en/portfolio/, /ua/resume/ etc.
 
    Rules:
-   1. Explicit ?lang= parameter wins and redirects to the matching page.
-   2. A localized file name (-en.html / -ua.html) is respected as-is.
-   3. A default (Russian) page opened without ?lang= looks at the OS/browser
-      locale: uk -> ua page, en/other -> en page, ru -> stays on ru.
-   4. The resolved language is written back into the URL, and same-site
-      .html links get ?lang=<current> appended so navigation keeps language.
+   1. "/" opens the folder for the OS/browser locale:
+      ru -> /ru/, uk -> /ua/, everything else -> /en/.
+   2. Inside /ru|en|ua/ the path is canonicalised (index.html removed,
+      page.html -> page/).
+   3. Legacy URLs (/*.html, *-en.html, *-ua.html and ?lang=xx) redirect
+      to the matching /<lang>/<page>/ address.
    ========================================================================== */
 (function () {
   "use strict";
 
-  var SUFFIX = { ru: "", en: "-en", ua: "-ua" };
-  var PARAM = { ru: "ru", en: "en", ua: "ua" };
+  var PAGES = {
+    index: 1,
+    portfolio: 1,
+    resume: 1,
+    docs: 1,
+    ai: 1,
+    "ai-rag": 1,
+    "ai-n8n": 1,
+    "ai-agents": 1,
+    "ai-mcp": 1,
+    "ai-bot": 1,
+    "ai-benchmarks": 1,
+    "ai-unified": 1,
+    "ai-integrations": 1,
+    "ai-testing": 1,
+    "ai-projects": 1
+  };
+
+  var FOLDERS = { ru: "/ru/", en: "/en/", ua: "/ua/" };
 
   function normalize(value) {
     if (!value) return null;
@@ -41,125 +59,99 @@
     return "en";
   }
 
-  function splitPage(pathname) {
-    var slash = pathname.lastIndexOf("/");
-    var dir = pathname.slice(0, slash + 1);
-    var file = pathname.slice(slash + 1);
-    if (!file) {
-      return { dir: dir, base: "index", suffixLang: null };
-    }
-    var m = /^(.*?)(?:-(en|ua))?\.html?$/i.exec(file);
-    if (!m) {
-      return { dir: dir, base: "", suffixLang: null };
-    }
-    var suffix = m[2] ? m[2].toLowerCase() : "";
-    var suffixLang = suffix === "en" ? "en" : suffix === "ua" ? "ua" : null;
-    return { dir: dir, base: m[1], suffixLang: suffixLang };
+  function pageUrl(lang, base, search, hash) {
+    var folder = FOLDERS[lang] || FOLDERS.ru;
+    var dir = base === "index" ? folder : folder + base + "/";
+    return dir + (search || "") + (hash || "");
   }
 
-  function getParams() {
-    try {
-      return new URLSearchParams(window.location.search || "");
-    } catch (e) {
-      return null;
-    }
-  }
-
-  function replaceQuery(params) {
-    if (!window.history || !window.history.replaceState) return;
-    var qs = params.toString();
-    var url = window.location.pathname + (qs ? "?" + qs : "") + window.location.hash;
-    window.history.replaceState(null, "", url);
-  }
-
-  function redirectTo(info, lang, params) {
-    params.set("lang", PARAM[lang]);
-    var file = info.base + (SUFFIX[lang] || "") + ".html";
-    var url = info.dir + file + "?" + params.toString() + window.location.hash;
+  function go(url) {
     window.location.replace(url);
   }
 
-  var info = splitPage(window.location.pathname);
-  if (!info.base) return;
+  var rawPath = window.location.pathname || "/";
+  var path;
+  try {
+    path = decodeURIComponent(rawPath);
+  } catch (e) {
+    path = rawPath;
+  }
+  var search = window.location.search || "";
+  var hash = window.location.hash || "";
 
-  var params = getParams();
-  if (!params) return;
-
-  var rawLang = params.get("lang");
+  var params = null;
+  try {
+    params = new URLSearchParams(search);
+  } catch (e) {
+    params = null;
+  }
+  var rawLang = params ? params.get("lang") : null;
   var paramLang = rawLang ? normalize(rawLang) : null;
-  var fileLang = info.suffixLang || "ru";
-  var lang;
 
-  if (paramLang) {
-    if (paramLang !== fileLang) {
-      redirectTo(info, paramLang, params);
+  function cleanQuery() {
+    if (!params) return "";
+    var out = [];
+    params.forEach(function (value, key) {
+      if (key.toLowerCase() === "lang") return;
+      out.push(encodeURIComponent(key) + "=" + encodeURIComponent(value));
+    });
+    return out.length ? "?" + out.join("&") : "";
+  }
+
+  /* 1) Already inside a language folder: /ru|en|ua/... */
+  var folderMatch = /^\/(ru|en|ua)(?:\/(.*))?$/.exec(path);
+  if (folderMatch) {
+    var folderLang = folderMatch[1];
+    var rest = folderMatch[2] || "";
+
+    var base = "index";
+    if (rest && rest !== "index.html") {
+      var trimmed = rest.replace(/^\/+/, "").replace(/\/+$/, "");
+      if (trimmed) {
+        var seg = trimmed.split("/")[0]
+          .replace(/\.html?$/i, "")
+          .replace(/-(en|ua)$/i, "");
+        base = PAGES[seg] ? seg : null;
+      }
+    }
+
+    if (base) {
+      var canonical = pageUrl(folderLang, base, cleanQuery(), hash);
+      var targetLang = paramLang || folderLang;
+      if (targetLang !== folderLang) {
+        go(pageUrl(targetLang, base, cleanQuery(), hash));
+        return;
+      }
+      if (canonical !== path + search + hash) {
+        go(canonical);
+        return;
+      }
+    }
+    return;
+  }
+
+  /* 2) Root and legacy flat URLs outside the language folders */
+  if (path === "/" || path === "/index.html" || path === "/index.htm") {
+    var rootLang = paramLang || detectLocale();
+    go(pageUrl(rootLang, "index", cleanQuery(), hash));
+    return;
+  }
+
+  var flat = /^\/([A-Za-z0-9_-]+)\.html?$/.exec(path);
+  if (flat) {
+    var rawBase = flat[1].toLowerCase();
+    var urlLang = null;
+    if (/-en$/.test(rawBase)) {
+      urlLang = "en";
+      rawBase = rawBase.replace(/-en$/, "");
+    } else if (/-ua$/.test(rawBase)) {
+      urlLang = "ua";
+      rawBase = rawBase.replace(/-ua$/, "");
+    }
+    if (PAGES[rawBase]) {
+      var finalLang = paramLang || urlLang || detectLocale();
+      go(pageUrl(finalLang, rawBase, cleanQuery(), hash));
       return;
     }
-    lang = paramLang;
-    if (rawLang !== PARAM[lang]) {
-      params.set("lang", PARAM[lang]);
-      replaceQuery(params);
-    }
-  } else if (info.suffixLang) {
-    lang = info.suffixLang;
-    params.set("lang", PARAM[lang]);
-    replaceQuery(params);
-  } else {
-    lang = detectLocale();
-    if (lang !== "ru") {
-      redirectTo(info, lang, params);
-      return;
-    }
-    params.set("lang", "ru");
-    replaceQuery(params);
   }
-
-  window.__SITE_LANG__ = lang;
-
-  /* Add ?lang=<current> to same-site .html links that do not carry it yet. */
-  function fixLink(anchor) {
-    if (!anchor || !anchor.getAttribute) return;
-    if (anchor.hasAttribute("download")) return;
-    /* Language switch links already point at an explicit language page:
-       never overwrite them with the current page language. */
-    if (anchor.closest && anchor.closest(".lang-switch")) return;
-    if (anchor.classList && anchor.classList.contains("lang-btn")) return;
-    var raw = anchor.getAttribute("href");
-    if (!raw || raw.charAt(0) === "#") return;
-    if (/^(mailto:|tel:|javascript:)/i.test(raw)) return;
-
-    var url;
-    try {
-      url = new URL(raw, window.location.href);
-    } catch (e) {
-      return;
-    }
-    if (url.origin !== window.location.origin) return;
-    if (!/\.html?$/i.test(url.pathname)) return;
-    if (url.searchParams.has("lang")) return;
-
-    url.searchParams.set("lang", lang);
-    anchor.setAttribute("href", url.pathname + url.search + url.hash);
-  }
-
-  function patchLinks() {
-    var links = document.querySelectorAll("a[href]");
-    for (var i = 0; i < links.length; i++) {
-      fixLink(links[i]);
-    }
-  }
-
-  document.addEventListener("click", function (event) {
-    var target = event.target;
-    if (!target || !target.closest) return;
-    var anchor = target.closest("a[href]");
-    if (anchor) fixLink(anchor);
-  }, true);
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", patchLinks);
-  } else {
-    patchLinks();
-  }
-  window.addEventListener("load", patchLinks);
 })();
