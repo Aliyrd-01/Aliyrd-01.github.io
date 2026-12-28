@@ -94,3 +94,15 @@ body {
   --bs-btn-active-border-color: #1d4ed8;
   --bs-btn-focus-shadow-rgb: 37, 99, 235;
 }
+
+/* Project example links: colour change on hover instead of underline */
+.resume-project-link {
+  color: #2563eb;
+  text-decoration: none !important;
+}
+
+.resume-project-link:hover,
+.resume-project-link:focus-visible {
+  color: #1d4ed8 !important;
+  text-decoration: none !important;
+}
