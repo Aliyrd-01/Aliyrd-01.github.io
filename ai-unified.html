@@ -5,6 +5,7 @@
 
 	<!-- Meta -->
 	<meta charset="utf-8">
+	<script src="assets/js/lang-router.js"></script>
 	<meta http-equiv="X-UA-Compatible" content="IE=edge">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<meta name="description" content="Агент с tool-calling: сам выбирает базу знаний или CRM, показывает трейс инструментов, SQL и маскирует PII.">
@@ -74,9 +75,9 @@
 
 			<div class="site-nav__controls">
 				<div class="lang-switch">
-					<a href="ai-en.html" class="lang-btn">EN</a>
-					<a href="ai.html"    class="lang-btn active">RU</a>
-					<a href="ai-ua.html" class="lang-btn">UA</a>
+					<a href="ai-en.html?lang=en" class="lang-btn">EN</a>
+					<a href="ai.html?lang=ru"    class="lang-btn active">RU</a>
+					<a href="ai-ua.html?lang=ua" class="lang-btn">UA</a>
 				</div>
 				<button class="site-nav__burger" aria-label="Открыть меню">
 					<i class="fas fa-bars"></i>
@@ -413,6 +414,6 @@ olena@example.com       → [email]
 	</script>
 	<script src="assets/js/ai-demo.js" defer></script>
 	<!-- Shared header: nav + AI subnav (single source of truth) -->
-	<script defer src="assets/js/site-chrome.js?v=7"></script>
+	<script defer src="assets/js/site-chrome.js?v=8"></script>
 </body>
 </html>

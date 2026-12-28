@@ -140,9 +140,11 @@
 
   /* Language code -> file suffix (Ukrainian pages use "-ua", not "-uk") */
   var SUFFIX = { ru: "", en: "-en", uk: "-ua" };
+  /* Language code -> ?lang= value */
+  var PARAM = { ru: "ru", en: "en", uk: "ua" };
 
   function hrefFor(base, code) {
-    return base + (SUFFIX[code] || "") + ".html";
+    return base + (SUFFIX[code] || "") + ".html?lang=" + (PARAM[code] || "ru");
   }
 
   function sectionOf(base) {
